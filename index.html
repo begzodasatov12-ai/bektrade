@@ -49,6 +49,8 @@ details summary{cursor:pointer;color:var(--mu);font-size:12px}
 // XAU/USD uchun PAXG/USDT (oltin bilan ta'minlangan token) ishlatiladi
 const SYMS={"XAU (PAXG)":"PAXGUSDT","BTC":"BTCUSDT","ETH":"ETHUSDT","SOL":"SOLUSDT","BNB":"BNBUSDT"};
 const TFS=["1m","5m","15m","1h"];
+const RH=["https://data-api.binance.vision","https://api.binance.com","https://api1.binance.com","https://api-gcp.binance.com"];
+const WH=["wss://data-stream.binance.vision","wss://stream.binance.com:9443","wss://stream.binance.com:443"];
 let cur="XAU (PAXG)",tf="1m",ws=null,candles=[],open24={},last={},gen=0;
 const $=id=>document.getElementById(id);
 const fmt=x=>x==null?"—":x.toFixed(x<10?4:2);
@@ -60,28 +62,32 @@ async function load(){
  setSt("ulanmoqda...",false);candles=[];
  const s=SYMS[cur];
  try{
-  const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${s}&interval=${tf}&limit=120`);
-  const k=await r.json();if(my!==gen)return;
+  let k=null;
+  for(const h of RH){try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),6000);
+   const r=await fetch(`${h}/api/v3/klines?symbol=${s}&interval=${tf}&limit=120`,{signal:ac.signal});clearTimeout(tm);
+   const j=await r.json();if(Array.isArray(j)){k=j;break}}catch(e){}}
+  if(my!==gen)return;
+  if(!k){setSt("Binance'ga ulanib bo'lmadi (tarmoq/VPN). Qayta urinish: sahifani yangilang",false);return}
   candles=k.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}));
- }catch(e){setSt("Narx yuklanmadi. Internetni tekshiring",false);return}
+ }catch(e){setSt("Xato: "+e.message,false);return}
  render();connect(my,s);
 }
-function connect(my,s){
- ws=new WebSocket(`wss://stream.binance.com:9443/stream?streams=${s.toLowerCase()}@kline_${tf}`);
+function connect(my,s,i=0){
+ ws=new WebSocket(`${WH[i%WH.length]}/stream?streams=${s.toLowerCase()}@kline_${tf}`);
  ws.onopen=()=>setSt("JONLI · Binance",true);
  ws.onmessage=e=>{const k=JSON.parse(e.data).data.k,c={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c},L=candles[candles.length-1];
   if(L&&L.t===c.t)candles[candles.length-1]=c;else{candles.push(c);if(candles.length>200)candles.shift()}render()};
- ws.onclose=()=>{if(my!==gen)return;setSt("qayta ulanmoqda...",false);setTimeout(()=>{if(my===gen)connect(my,s)},2000)};
+ ws.onclose=()=>{if(my!==gen)return;setSt("qayta ulanmoqda...",false);setTimeout(()=>{if(my===gen)connect(my,s,i+1)},1500)};
 }
 // chip narxlari uchun umumiy oqim
-function tickers(){
+function tickers(i=0){
  const st=Object.values(SYMS).map(s=>s.toLowerCase()+"@miniTicker").join("/");
- const w=new WebSocket("wss://stream.binance.com:9443/stream?streams="+st);
+ const w=new WebSocket(WH[i%WH.length]+"/stream?streams="+st);
  w.onmessage=e=>{const d=JSON.parse(e.data).data,c=+d.c,o=+d.o;last[d.s]=c;open24[d.s]=o;
   document.querySelectorAll(".chip").forEach(ch=>{const s=SYMS[ch.dataset.k];if(s!==d.s)return;
    ch.querySelector("i").textContent=fmt(c);const p=(c/o-1)*100,m=ch.querySelector("small");m.textContent=(p>=0?"+":"")+p.toFixed(2)+"%";m.className=p>=0?"up":"dn"});
   if(SYMS[cur]===d.s){const p=(c/o-1)*100,e=$("chg");e.textContent=(p>=0?"+":"")+p.toFixed(2)+"% (24s)";e.className=p>=0?"up":"dn"}};
- w.onclose=()=>setTimeout(tickers,2000);
+ w.onclose=()=>setTimeout(()=>tickers(i+1),1500);
 }
 function render(){
  if(!candles.length)return;
