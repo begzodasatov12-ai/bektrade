@@ -41,6 +41,7 @@ details summary{cursor:pointer;color:var(--mu);font-size:12px}
  <div id="own">
   <div class="row" id="tf"></div>
   <div class="ohlc" id="ohlc"></div>
+  <div class="row" id="inds"></div>
   <div class="row tools" id="tools"></div>
   <canvas id="cv"></canvas>
   <div class="note" id="hint">Grafikni barmoq/sichqoncha bilan suring, ikki barmoq yoki g'ildirak bilan kattalashtiring.</div>
@@ -63,8 +64,9 @@ const TFS=["1m","5m","15m","1h"],IV={"1m":6e4,"5m":3e5,"15m":9e5,"1h":36e5};
 const RH=["https://data-api.binance.vision","https://api.binance.com","https://api1.binance.com","https://api-gcp.binance.com"];
 const WH=["wss://data-stream.binance.vision","wss://stream.binance.com:9443","wss://stream.binance.com:443"];
 const FIB=[0,.236,.382,.5,.618,.786,1],NICE=[1,2,3,4,5,6,10,12,15,24,30,60,120,240,480,1440];
+let ctype="candle",mag=false;const ind={sma:1,ema:0,bb:0,vol:1,rsi:0};
 let cur="XAUUSD",tf="1m",ws=null,candles=[],gen=0,mode="own",tool="cur",draws=[],sel=-1,draft=null,ch=null,raf=0;
-const V={bw:9,R:0},G={W:0,H:0,pw:0,ph:0,mx:1,mn:0},PR=60,PB=24;
+const V={bw:9,R:0},G={W:0,H:0,pw:0,ph:0,mx:1,mn:0},PR=60,PB=24,RSH=96;
 const $=id=>document.getElementById(id),L=()=>candles.length-1;
 const fmt=x=>x==null||isNaN(x)?"—":x.toFixed(x<10?4:2);
 const rq=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
@@ -89,13 +91,13 @@ async function load(){
   const j=await r.json();if(Array.isArray(j)){k=j;break}}catch(e){}}
  if(my!==gen)return;
  if(!k){setSt("Binance'ga ulanib bo'lmadi (tarmoq/VPN). Sahifani yangilang",false);return}
- candles=k.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}));
+ candles=k.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
  V.bw=9;V.R=L()+6;clampV();info();rq();connect(my,s);
 }
 function connect(my,s,i=0){
  ws=new WebSocket(`${WH[i%WH.length]}/stream?streams=${s.toLowerCase()}@kline_${tf}`);
  ws.onopen=()=>setSt("JONLI · Binance",true);
- ws.onmessage=e=>{const k=JSON.parse(e.data).data.k,c={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c},l=candles[L()];
+ ws.onmessage=e=>{const k=JSON.parse(e.data).data.k,c={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v},l=candles[L()];
   if(l&&l.t===c.t)candles[L()]=c;else{const edge=V.R>=L()+3;candles.push(c);if(edge)V.R+=1}info();rq()};
  ws.onclose=()=>{if(my!==gen)return;setSt("qayta ulanmoqda...",false);setTimeout(()=>{if(my===gen)connect(my,s,i+1)},1500)};
 }
@@ -122,6 +124,9 @@ function hit(p){for(let k=draws.length-1;k>=0;k--){const d=draws[k],A=px(d.a),B=
  else if(d.type==="tl")ok=segd(p,A,B)<10;
  else if(d.type==="rc")ok=inX&&p.y>=Math.min(A.y,B.y)-8&&p.y<=Math.max(A.y,B.y)+8;
  else if(d.type==="fb")ok=inX&&FIB.some(f=>Math.abs(p.y-yOf(d.b.p+(d.a.p-d.b.p)*f))<8);
+ if(d.type==="vl")ok=Math.abs(p.x-A.x)<10;
+ if(d.type==="ms")ok=inX&&p.y>=Math.min(A.y,B.y)-8&&p.y<=Math.max(A.y,B.y)+8;
+ if(d.type==="ry"){const kk=B.x>A.x?(G.pw+80-A.x)/(B.x-A.x):1;ok=segd(p,A,{x:A.x+(B.x-A.x)*kk,y:A.y+(B.y-A.y)*kk})<10}
  if(ok)return k}return -1}
 function shape(g,d,isSel,tags){
  const A=px(d.a),B=d.b?px(d.b):A;g.lineWidth=isSel?2.5:1.5;g.setLineDash([]);
@@ -133,6 +138,11 @@ function shape(g,d,isSel,tags){
   FIB.forEach((f,i)=>{const pr=d.b.p+(d.a.p-d.b.p)*f,y=yOf(pr);g.strokeStyle=cols[i];g.lineWidth=1;g.beginPath();g.moveTo(x1,y);g.lineTo(x2,y);g.stroke();
    g.fillStyle=cols[i];g.font="10px system-ui";g.fillText(f+"  ("+fmt(pr)+")",x1+4,y-3)});
   g.strokeStyle="#8b949e";g.setLineDash([3,3]);g.beginPath();g.moveTo(A.x,A.y);g.lineTo(B.x,B.y);g.stroke();g.setLineDash([])}
+ if(d.type==="ry"){const k=B.x>A.x?(G.pw+80-A.x)/(B.x-A.x):1;g.strokeStyle="#f0b429";g.beginPath();g.moveTo(A.x,A.y);g.lineTo(A.x+(B.x-A.x)*k,A.y+(B.y-A.y)*k);g.stroke()}
+ if(d.type==="vl"){g.strokeStyle="#8b949e";g.setLineDash([5,4]);g.beginPath();g.moveTo(A.x,0);g.lineTo(A.x,G.ph);g.stroke();g.setLineDash([])}
+ if(d.type==="ms"){const up=d.b.p>=d.a.p,c=up?"38,166,154":"239,83,80";g.fillStyle=`rgba(${c},.15)`;g.strokeStyle=`rgb(${c})`;g.fillRect(A.x,A.y,B.x-A.x,B.y-A.y);g.strokeRect(A.x,A.y,B.x-A.x,B.y-A.y);
+  const df=d.b.p-d.a.p,bars=Math.round(iOfT(d.b.t)-iOfT(d.a.t)),tx=`${df>=0?"+":""}${fmt(df)} (${(df/d.a.p*100).toFixed(2)}%) · ${bars} sham`;g.font="11px system-ui";const w=g.measureText(tx).width+12,bx=(A.x+B.x)/2-w/2,by=up?Math.min(A.y,B.y)-24:Math.max(A.y,B.y)+6;
+  g.fillStyle=`rgb(${c})`;g.fillRect(bx,by,w,18);g.fillStyle="#fff";g.fillText(tx,bx+6,by+13)}
  if(isSel){g.fillStyle="#fff";g.strokeStyle="#111";[A,d.b?B:null].forEach(q=>{if(!q)return;g.beginPath();g.arc(d.type==="hl"?20:q.x,q.y,5,0,7);g.fill();g.stroke()})}
 }
 /* ---------- chizish ---------- */
@@ -141,7 +151,7 @@ function draw(){
  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
  const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
  if(!candles.length)return;
- G.W=W;G.H=H;G.pw=W-PR;G.ph=H-PB;clampV();
+ G.W=W;G.H=H;G.pw=W-PR;G.ph=H-PB-(ind.rsi?RSH:0);clampV();
  const i0=Math.max(0,Math.floor(iOfX(0))),i1=Math.min(L(),Math.ceil(iOfX(G.pw)));if(i1<i0)return;
  let hi=-1e18,lo=1e18;for(let i=i0;i<=i1;i++){hi=Math.max(hi,candles[i].h);lo=Math.min(lo,candles[i].l)}
  const pad=(hi-lo)*.12||1;G.mx=hi+pad;G.mn=lo-pad;
@@ -149,23 +159,37 @@ function draw(){
  for(let i=0;i<=6;i++){const v=G.mn+(G.mx-G.mn)*i/6,y=yOf(v);g.beginPath();g.moveTo(0,y);g.lineTo(G.pw,y);g.stroke();g.fillText(fmt(v),G.pw+5,y+3)}
  const iv=IV[tf],need=Math.ceil(85/V.bw),N=NICE.find(n=>n>=need)||1440;
  for(let i=Math.floor(iOfX(0));i<=Math.ceil(iOfX(G.pw));i++){const t=tOfI(i);if(Math.round(t/iv)%N!==0)continue;const x=xOf(i);if(x<16||x>G.pw-16)continue;
-  g.strokeStyle="#1d242d";g.beginPath();g.moveTo(x,0);g.lineTo(x,G.ph);g.stroke();g.fillStyle="#8b949e";g.textAlign="center";g.fillText(tfmt(t),x,G.H-8);g.textAlign="left"}
+  g.strokeStyle="#1d242d";g.beginPath();g.moveTo(x,0);g.lineTo(x,G.H-PB);g.stroke();g.fillStyle="#8b949e";g.textAlign="center";g.fillText(tfmt(t),x,G.H-8);g.textAlign="left"}
  const tags=[];g.save();g.beginPath();g.rect(0,0,G.pw,G.ph);g.clip();
  const bw=Math.max(1,V.bw*.7);
- for(let i=i0;i<=i1;i++){const c=candles[i],x=xOf(i),col=c.c>=c.o?"#26a69a":"#ef5350";g.strokeStyle=col;g.fillStyle=col;g.beginPath();g.moveTo(x,yOf(c.h));g.lineTo(x,yOf(c.l));g.stroke();
+ const volume=()=>{if(!ind.vol)return;let mv=0;for(let i=i0;i<=i1;i++)mv=Math.max(mv,candles[i].v||0);if(!mv)return;const hh=G.ph*.18;
+  for(let i=i0;i<=i1;i++){const c=candles[i];g.fillStyle=c.c>=c.o?"rgba(38,166,154,.35)":"rgba(239,83,80,.35)";const h=(c.v||0)/mv*hh;g.fillRect(xOf(i)-bw/2,G.ph-h,bw,h)}};
+ const lineArea=()=>{g.strokeStyle="#4c8dff";g.lineWidth=2;g.beginPath();for(let i=i0;i<=i1;i++){const x=xOf(i),y=yOf(candles[i].c);i===i0?g.moveTo(x,y):g.lineTo(x,y)}g.stroke();
+  if(ctype==="area"){g.lineTo(xOf(i1),G.ph);g.lineTo(xOf(i0),G.ph);g.closePath();g.fillStyle="rgba(76,141,255,.15)";g.fill()}g.lineWidth=1};
+ volume();if(ctype!=="candle")lineArea();
+ if(ctype==="candle")for(let i=i0;i<=i1;i++){const c=candles[i],x=xOf(i),col=c.c>=c.o?"#26a69a":"#ef5350";g.strokeStyle=col;g.fillStyle=col;g.beginPath();g.moveTo(x,yOf(c.h));g.lineTo(x,yOf(c.l));g.stroke();
   g.fillRect(x-bw/2,yOf(Math.max(c.o,c.c)),bw,Math.max(1,Math.abs(yOf(c.o)-yOf(c.c))))}
- g.strokeStyle="#f0b429";g.lineWidth=1.3;g.beginPath();let run=0,st=false;
- for(let i=0;i<=i1;i++){run+=candles[i].c;if(i>=20)run-=candles[i-20].c;if(i<19||i<i0-1)continue;const x=xOf(i),y=yOf(run/20);st?g.lineTo(x,y):g.moveTo(x,y);st=true}g.stroke();
+ if(ind.sma){g.strokeStyle="#f0b429";g.lineWidth=1.3;g.beginPath();let run=0,st=false;
+ for(let i=0;i<=i1;i++){run+=candles[i].c;if(i>=20)run-=candles[i-20].c;if(i<19||i<i0-1)continue;const x=xOf(i),y=yOf(run/20);st?g.lineTo(x,y):g.moveTo(x,y);st=true}g.stroke()}
+ if(ind.ema){const e=emaArr(candles.map(x=>x.c),50);g.strokeStyle="#e040fb";g.lineWidth=1.3;g.beginPath();for(let i=i0;i<=i1;i++){const x=xOf(i),y=yOf(e[i]);i===i0?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}
+ if(ind.bb){const u=[],m=[],d=[];for(let i=Math.max(19,i0);i<=i1;i++){let sm=0;for(let j=i-19;j<=i;j++)sm+=candles[j].c;const mu=sm/20;let v=0;for(let j=i-19;j<=i;j++)v+=(candles[j].c-mu)**2;const sd=Math.sqrt(v/20);u.push([i,mu+2*sd]);m.push([i,mu]);d.push([i,mu-2*sd])}
+  const path=a=>{g.beginPath();a.forEach(([i,v],k)=>k?g.lineTo(xOf(i),yOf(v)):g.moveTo(xOf(i),yOf(v)))};g.lineWidth=1;g.strokeStyle="#4c8dff";path(u);g.stroke();path(d);g.stroke();g.strokeStyle="rgba(76,141,255,.5)";path(m);g.stroke();
+  path(u);d.slice().reverse().forEach(([i,v])=>g.lineTo(xOf(i),yOf(v)));g.fillStyle="rgba(76,141,255,.07)";g.fill()}
+ g.lineWidth=1;
  draws.forEach((d,k)=>shape(g,d,k===sel,tags));if(draft)shape(g,draft,false,tags);
  const lc=candles[L()].c,ly=yOf(lc);g.setLineDash([4,3]);g.strokeStyle="#8b949e";g.lineWidth=1;g.beginPath();g.moveTo(0,ly);g.lineTo(G.pw,ly);g.stroke();g.setLineDash([]);
  if(ch&&ch.x<G.pw&&ch.y<G.ph){g.setLineDash([3,3]);g.strokeStyle="#8b949e";g.beginPath();g.moveTo(ch.x,0);g.lineTo(ch.x,G.ph);g.moveTo(0,ch.y);g.lineTo(G.pw,ch.y);g.stroke();g.setLineDash([])}
  g.restore();
+ if(ind.rsi){const top=G.ph+8,bt=G.H-PB,hh=bt-top,ra=rsiArr(candles.map(x=>x.c)),Y=v=>top+(100-v)/100*hh;g.strokeStyle="#262d36";g.lineWidth=1;g.strokeRect(0,top,G.pw,hh);
+  [30,70].forEach(v=>{g.setLineDash([3,3]);g.beginPath();g.moveTo(0,Y(v));g.lineTo(G.pw,Y(v));g.stroke();g.setLineDash([]);g.fillStyle="#8b949e";g.fillText(v,G.pw+5,Y(v)+3)});
+  g.save();g.beginPath();g.rect(0,top,G.pw,hh);g.clip();g.strokeStyle="#a855f7";g.lineWidth=1.5;g.beginPath();let s2=false;for(let i=i0;i<=i1;i++){if(ra[i]==null)continue;const x=xOf(i),y=Y(ra[i]);s2?g.lineTo(x,y):g.moveTo(x,y);s2=true}g.stroke();g.restore();
+  g.fillStyle="#a855f7";g.fillText("RSI 14  "+(ra[L()]==null?"—":ra[L()].toFixed(1)),6,top+12);g.lineWidth=1}
  const tag=(y,t,c,fg)=>{g.fillStyle=c;g.fillRect(G.pw,y-8,PR,16);g.fillStyle=fg||"#111";g.font="10px system-ui";g.fillText(t,G.pw+4,y+3)};
  tags.forEach(q=>tag(q.y,q.t,q.c,"#fff"));tag(ly,fmt(lc),"#f0b429");
  if(ch&&ch.x<G.pw&&ch.y<G.ph){tag(ch.y,fmt(pOfY(ch.y)),"#3a4350","#fff");const ii=iOfX(ch.x),tt=tOfI(Math.round(ii)),w=84;
-  g.fillStyle="#3a4350";g.fillRect(Math.min(Math.max(ch.x-w/2,0),G.pw-w),G.ph+3,w,16);g.fillStyle="#fff";g.textAlign="center";g.fillText(tfmt(tt,true),Math.min(Math.max(ch.x,w/2),G.pw-w/2),G.ph+14);g.textAlign="left"}
+  g.fillStyle="#3a4350";g.fillRect(Math.min(Math.max(ch.x-w/2,0),G.pw-w),G.H-PB+3,w,16);g.fillStyle="#fff";g.textAlign="center";g.fillText(tfmt(tt,true),Math.min(Math.max(ch.x,w/2),G.pw-w/2),G.H-PB+14);g.textAlign="left"}
  const ci=ch&&ch.x<G.pw?Math.min(L(),Math.max(0,Math.round(iOfX(ch.x)))):L(),c=candles[ci];
- $("ohlc").textContent=`${tfmt(c.t,true)}  O ${fmt(c.o)}  H ${fmt(c.h)}  L ${fmt(c.l)}  C ${fmt(c.c)}`;
+ $("ohlc").textContent=`${tfmt(c.t,true)}  O ${fmt(c.o)}  H ${fmt(c.h)}  L ${fmt(c.l)}  C ${fmt(c.c)}  Hajm ${c.v?c.v.toFixed(0):"—"}`;
 }
 /* ---------- boshqaruv ---------- */
 const cv=$("cv"),ptrs=new Map();let drag=null,pinch=0;
@@ -173,16 +197,16 @@ const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.c
 const pd=()=>{const a=[...ptrs.values()];return a.length<2?0:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)};
 cv.addEventListener("pointerdown",e=>{if(!candles.length)return;cv.setPointerCapture(e.pointerId);const p=pos(e);ptrs.set(e.pointerId,p);
  if(ptrs.size===2){draft=null;drag=null;pinch=pd();return}
- if(tool!=="cur"&&p.x<G.pw&&p.y<G.ph){const a={t:tOfI(iOfX(p.x)),p:pOfY(p.y)};draft={type:tool,a,b:a,x0:p.x,y0:p.y,px:p}}
+ if(tool!=="cur"&&p.x<G.pw&&p.y<G.ph){const a=snap({t:tOfI(iOfX(p.x)),p:pOfY(p.y)});draft={type:tool,a,b:a,x0:p.x,y0:p.y,px:p}}
  else drag={x:p.x,R:V.R,moved:false};rq()});
 cv.addEventListener("pointermove",e=>{const p=pos(e);if(!ptrs.has(e.pointerId)){if(e.pointerType==="mouse"){ch=p;rq()}return}
  ptrs.set(e.pointerId,p);
  if(ptrs.size===2){const d=pd();if(pinch&&d){const m=[...ptrs.values()],mx=(m[0].x+m[1].x)/2,ia=iOfX(mx);V.bw*=d/pinch;V.bw=Math.min(40,Math.max(2,V.bw));V.R=ia+(G.pw-mx)/V.bw;clampV()}pinch=d;rq();return}
- if(draft){draft.b={t:tOfI(iOfX(Math.min(p.x,G.pw))),p:pOfY(Math.min(p.y,G.ph))};draft.px=p;ch=p;rq();return}
+ if(draft){draft.b=snap({t:tOfI(iOfX(Math.min(p.x,G.pw))),p:pOfY(Math.min(p.y,G.ph))});draft.px=p;ch=p;rq();return}
  if(drag){const dx=p.x-drag.x;if(Math.abs(dx)>4)drag.moved=true;if(drag.moved){V.R=drag.R-dx/V.bw;clampV();if(e.pointerType!=="mouse")ch=null}if(e.pointerType==="mouse")ch=p;rq()}});
 function up(e){const p=pos(e);ptrs.delete(e.pointerId);pinch=0;
  if(draft){const far=Math.hypot(p.x-draft.x0,p.y-draft.y0)>8;
-  if(draft.type==="hl"){draws.push({type:"hl",a:draft.a});sel=draws.length-1;tool="cur";saveDraws();ui()}
+  if(draft.type==="hl"||draft.type==="vl"){draws.push({type:draft.type,a:draft.a});sel=draws.length-1;tool="cur";saveDraws();ui()}
   else if(far){draws.push({type:draft.type,a:draft.a,b:draft.b});sel=draws.length-1;tool="cur";saveDraws();ui()}
   draft=null;drag=null;rq();return}
  if(drag&&!drag.moved&&e.type==="pointerup"){const k=hit(p);sel=k;if(k<0&&e.pointerType!=="mouse")ch=p;ui()}
@@ -191,9 +215,17 @@ cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
 cv.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse"){ch=null;rq()}});
 cv.addEventListener("wheel",e=>{e.preventDefault();const p=pos(e),ia=iOfX(p.x);V.bw*=e.deltaY<0?1.12:1/1.12;V.bw=Math.min(40,Math.max(2,V.bw));V.R=ia+(G.pw-p.x)/V.bw;clampV();rq()},{passive:false});
 /* ---------- interfeys ---------- */
-const HINT={cur:"Grafikni suring/kattalashtiring. Chizmani bosib tanlang.",tl:"Trend chizig'i: grafikda bosib, ikkinchi nuqtagacha sudrang.",hl:"Gorizontal daraja: grafikda bir marta bosing.",rc:"Zona: burchakdan burchakka sudrang.",fb:"Fibonacci: yuqori nuqtadan pastgacha (yoki aksincha) sudrang."};
-const TOOLS=[["cur","✋ Surish"],["tl","╱ Trend"],["hl","─ Daraja"],["rc","▭ Zona"],["fb","Fib"]];
-function ui(){[...$("tools").querySelectorAll("[data-t]")].forEach(b=>b.classList.toggle("on",b.dataset.t===tool));$("hint").textContent=HINT[tool];cv.style.cursor=tool==="cur"?"grab":"crosshair"}
+const HINT={ry:"Nur: boshlang'ich nuqtadan yo'nalish bo'yicha sudrang.",vl:"Vertikal chiziq: grafikda bir marta bosing.",ms:"O'lchov: ikki nuqta orasidagi narx, foiz va shamlar sonini ko'rsatadi.",cur:"Grafikni suring/kattalashtiring. Chizmani bosib tanlang.",tl:"Trend chizig'i: grafikda bosib, ikkinchi nuqtagacha sudrang.",hl:"Gorizontal daraja: grafikda bir marta bosing.",rc:"Zona: burchakdan burchakka sudrang.",fb:"Fibonacci: yuqori nuqtadan pastgacha (yoki aksincha) sudrang."};
+const TOOLS=[["cur","✋ Surish"],["tl","╱ Trend"],["ry","↗ Nur"],["hl","─ Daraja"],["vl","│ Vertikal"],["rc","▭ Zona"],["fb","Fib"],["ms","📏 O'lchov"]];
+function snap(o){if(!mag)return o;const i=Math.round(iOfT(o.t)),c=candles[i];if(!c)return o;const p=[c.o,c.h,c.l,c.c].reduce((a,b)=>Math.abs(b-o.p)<Math.abs(a-o.p)?b:a);return{t:tOfI(i),p}}
+function emaArr(a,n){const k=2/(n+1),r=[];let e=a[0];a.forEach((v,i)=>{e=i?v*k+e*(1-k):v;r.push(e)});return r}
+function rsiArr(a,n=14){const r=Array(a.length).fill(null);if(a.length<=n)return r;let g=0,l=0;for(let i=1;i<=n;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}g/=n;l/=n;r[n]=l===0?100:100-100/(1+g/l);
+ for(let i=n+1;i<a.length;i++){const d=a[i]-a[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;r[i]=l===0?100:100-100/(1+g/l)}return r}
+const CT=["candle","line","area"],CN={candle:"🕯 Shamlar",line:"📈 Chiziq",area:"▤ Maydon"};
+function mkInds(){const r=$("inds");r.innerHTML="";const b0=document.createElement("button");b0.textContent=CN[ctype];b0.onclick=()=>{ctype=CT[(CT.indexOf(ctype)+1)%3];mkInds();rq()};r.appendChild(b0);
+ [["sma","SMA20"],["ema","EMA50"],["bb","Bollinger"],["vol","Hajm"],["rsi","RSI"]].forEach(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.className=ind[k]?"on":"";b.onclick=()=>{ind[k]=ind[k]?0:1;mkInds();ui();rq()};r.appendChild(b)});
+ const m=document.createElement("button");m.textContent="🧲 Magnit";m.className=mag?"on":"";m.onclick=()=>{mag=!mag;mkInds()};r.appendChild(m)}
+function ui(){cv.style.height=(ind.rsi?500:380)+"px";[...$("tools").querySelectorAll("[data-t]")].forEach(b=>b.classList.toggle("on",b.dataset.t===tool));$("hint").textContent=HINT[tool];cv.style.cursor=tool==="cur"?"grab":"crosshair"}
 TOOLS.forEach(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.dataset.t=k;b.onclick=()=>{tool=k;draft=null;ui()};$("tools").appendChild(b)});
 [["↶ Orqaga",()=>{draws.pop();sel=-1;saveDraws();rq()}],["🗑 O'chirish",()=>{if(sel>=0){draws.splice(sel,1);sel=-1;saveDraws();rq()}}],["⌫ Tozalash",()=>{if(draws.length&&confirm("Barcha chizmalar o'chirilsinmi?")){draws=[];sel=-1;saveDraws();rq()}}]]
  .forEach(([n,f])=>{const b=document.createElement("button");b.textContent=n;b.onclick=f;$("tools").appendChild(b)});
@@ -223,5 +255,5 @@ $("ai").onclick=async function(){
    messages:[{role:"user",content:"Quyidagi jonli bozor ma'lumotini tahlil qil: 1) Trend 2) SMA va RSI talqini 3) Support/Resistance (foydalanuvchi belgilagan darajalarni ham hisobga ol) 4) Ehtimoliy stsenariy va risk. Oxirida: bu moliyaviy maslahat emas.\n"+JSON.stringify(data)}]})});
   const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);out.textContent=j.content.map(c=>c.text||"").join("")}catch(e){out.textContent="Xato: "+e.message}
  btn.disabled=false};
-addEventListener("resize",rq);ui();load();tickers();
+addEventListener("resize",rq);mkInds();ui();load();tickers();
 </script></body></html>
