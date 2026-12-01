@@ -6,7 +6,7 @@
 <style>
 :root{--bg:#0d1117;--sf:#161b22;--tx:#e6edf3;--mu:#8b949e;--bd:#262d36;--up:#26a69a;--dn:#ef5350;--ac:#f0b429;color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.app{max-width:760px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 10px 28px}
+.app{max-width:1000px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 10px 28px}
 header{display:flex;justify-content:space-between;align-items:center;padding:6px 0 10px}
 h1{font-size:19px;margin:0}h1 span{color:var(--ac)}
 #st{font-size:11px;color:var(--mu)}#st.ok{color:var(--up)}#st.ok:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:5px}
@@ -22,7 +22,7 @@ button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--
 button.on{background:var(--ac);color:#111;border-color:var(--ac)}
 .tools button{padding:7px 10px;font-size:13px}
 canvas{width:100%;height:380px;display:block;touch-action:none;cursor:crosshair;border-radius:6px}
-#tvbox{height:540px}
+#tvbox{height:min(80vh,760px);min-height:480px}
 .ohlc{font-size:11px;color:var(--mu);min-height:15px;font-variant-numeric:tabular-nums}
 .ind{display:flex;gap:14px;font-size:12px;color:var(--mu);margin-top:6px;flex-wrap:wrap}
 .ai{width:100%;background:var(--ac);color:#111;border:0;padding:12px;font-weight:700;font-size:15px}
@@ -63,8 +63,9 @@ const TFS=["1m","5m","15m","1h"],IV={"1m":6e4,"5m":3e5,"15m":9e5,"1h":36e5};
 const RH=["https://data-api.binance.vision","https://api.binance.com","https://api1.binance.com","https://api-gcp.binance.com"];
 const WH=["wss://data-stream.binance.vision","wss://stream.binance.com:9443","wss://stream.binance.com:443"];
 const FIB=[0,.236,.382,.5,.618,.786,1],NICE=[1,2,3,4,5,6,10,12,15,24,30,60,120,240,480,1440];
+const Vy={auto:true,mx:1,mn:0};
 let ctype="candle",mag=false;const ind={sma:1,ema:0,bb:0,vol:1,rsi:0};
-let cur="XAUUSD",tf="1m",ws=null,candles=[],gen=0,mode="own",tool="cur",draws=[],sel=-1,draft=null,ch=null,raf=0;
+let cur="XAUUSD",tf="1m",ws=null,candles=[],gen=0,mode="tv",tool="cur",draws=[],sel=-1,draft=null,ch=null,raf=0;
 const V={bw:9,R:0},G={W:0,H:0,pw:0,ph:0,mx:1,mn:0},PR=60,PB=24,RSH=96;
 const $=id=>document.getElementById(id),L=()=>candles.length-1;
 const fmt=x=>x==null||isNaN(x)?"—":x.toFixed(x<10?4:2);
@@ -91,7 +92,7 @@ async function load(){
  if(my!==gen)return;
  if(!k){setSt("Binance'ga ulanib bo'lmadi (tarmoq/VPN). Sahifani yangilang",false);return}
  candles=k.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
- V.bw=9;V.R=L()+6;clampV();info();rq();connect(my,s);
+ V.bw=9;V.R=L()+6;Vy.auto=true;clampV();info();rq();connect(my,s);
 }
 function connect(my,s,i=0){
  ws=new WebSocket(`${WH[i%WH.length]}/stream?streams=${s.toLowerCase()}@kline_${tf}`);
@@ -153,9 +154,10 @@ function draw(){
  G.W=W;G.H=H;G.pw=W-PR;G.ph=H-PB-(ind.rsi?RSH:0);clampV();
  const i0=Math.max(0,Math.floor(iOfX(0))),i1=Math.min(L(),Math.ceil(iOfX(G.pw)));if(i1<i0)return;
  let hi=-1e18,lo=1e18;for(let i=i0;i<=i1;i++){hi=Math.max(hi,candles[i].h);lo=Math.min(lo,candles[i].l)}
- const pad=(hi-lo)*.12||1;G.mx=hi+pad;G.mn=lo-pad;
+ const pad=(hi-lo)*.12||1;if(Vy.auto){G.mx=hi+pad;G.mn=lo-pad;Vy.mx=G.mx;Vy.mn=G.mn}else{G.mx=Vy.mx;G.mn=Vy.mn}const ab=$("autoB");if(ab)ab.classList.toggle("on",Vy.auto);
  g.font="10px system-ui";g.lineWidth=1;g.strokeStyle="#262d36";g.fillStyle="#8b949e";
- for(let i=0;i<=6;i++){const v=G.mn+(G.mx-G.mn)*i/6,y=yOf(v);g.beginPath();g.moveTo(0,y);g.lineTo(G.pw,y);g.stroke();g.fillText(fmt(v),G.pw+5,y+3)}
+ {const rng=G.mx-G.mn,raw=rng/Math.max(3,Math.floor(G.ph/48)),mg=10**Math.floor(Math.log10(raw)),nr=raw/mg,st=(nr<1.5?1:nr<3?2:nr<7?5:10)*mg,dc=Math.max(0,Math.min(6,-Math.floor(Math.log10(st)+1e-9)));
+  for(let k=Math.ceil(G.mn/st),v;(v=k*st)<=G.mx;k++){const y=yOf(v);g.beginPath();g.moveTo(0,y);g.lineTo(G.pw,y);g.stroke();g.fillText(v.toFixed(dc),G.pw+5,y+3)}}
  const iv=IV[tf],need=Math.ceil(85/V.bw),N=NICE.find(n=>n>=need)||1440;
  for(let i=Math.floor(iOfX(0));i<=Math.ceil(iOfX(G.pw));i++){const t=tOfI(i);if(Math.round(t/iv)%N!==0)continue;const x=xOf(i);if(x<16||x>G.pw-16)continue;
   g.strokeStyle="#1d242d";g.beginPath();g.moveTo(x,0);g.lineTo(x,G.H-PB);g.stroke();g.fillStyle="#8b949e";g.textAlign="center";g.fillText(tfmt(t),x,G.H-8);g.textAlign="left"}
@@ -197,17 +199,18 @@ const pd=()=>{const a=[...ptrs.values()];return a.length<2?0:Math.hypot(a[0].x-a
 cv.addEventListener("pointerdown",e=>{if(!candles.length)return;cv.setPointerCapture(e.pointerId);const p=pos(e);ptrs.set(e.pointerId,p);
  if(ptrs.size===2){draft=null;drag=null;pinch=pd();return}
  if(tool!=="cur"&&p.x<G.pw&&p.y<G.ph){const a=snap({t:tOfI(iOfX(p.x)),p:pOfY(p.y)});draft={type:tool,a,b:a,x0:p.x,y0:p.y,px:p}}
- else drag=grab(p)||{x:p.x,R:V.R,moved:false};rq()});
+ else if(p.x>=G.pw)drag={mode:"y",y:p.y,mn:G.mn,mx:G.mx,moved:true};else drag=grab(p)||{x:p.x,y:p.y,R:V.R,mn:G.mn,mx:G.mx,moved:false};rq()});
 cv.addEventListener("pointermove",e=>{const p=pos(e);if(!ptrs.has(e.pointerId)){if(e.pointerType==="mouse"){ch=p;if(tool==="cur"&&candles.length)cv.style.cursor=hit(p)>=0?"move":"grab";rq()}return}
  ptrs.set(e.pointerId,p);
  if(ptrs.size===2){const d=pd();if(pinch&&d){const m=[...ptrs.values()],mx=(m[0].x+m[1].x)/2,ia=iOfX(mx);V.bw*=d/pinch;V.bw=Math.min(40,Math.max(2,V.bw));V.R=ia+(G.pw-mx)/V.bw;clampV()}pinch=d;rq();return}
  if(draft){draft.b=snap({t:tOfI(iOfX(Math.min(p.x,G.pw))),p:pOfY(Math.min(p.y,G.ph))});draft.px=p;ch=p;rq();return}
+ if(drag&&drag.mode==="y"){const f=Math.exp((p.y-drag.y)/180),mid=(drag.mx+drag.mn)/2,half=(drag.mx-drag.mn)/2*f;Vy.mx=mid+half;Vy.mn=mid-half;Vy.auto=false;rq();return}
  if(drag&&drag.mode){const d=draws[drag.mode==="m"?drag.k:sel];
   if(d&&(drag.moved||drag.mode==="h"||Math.hypot(p.x-drag.x,p.y-drag.y)>4)){drag.moved=true;
    if(drag.mode==="h")d[drag.w]=snap({t:tOfI(iOfX(Math.min(p.x,G.pw))),p:pOfY(Math.min(p.y,G.ph))});
    else{const dt=tOfI(iOfX(p.x))-drag.t0,dp=pOfY(p.y)-drag.p0;d.a={t:drag.a.t+dt,p:drag.a.p+dp};if(drag.b)d.b={t:drag.b.t+dt,p:drag.b.p+dp}}}
   ch=p;rq();return}
- if(drag){const dx=p.x-drag.x;if(Math.abs(dx)>4)drag.moved=true;if(drag.moved){V.R=drag.R-dx/V.bw;clampV();if(e.pointerType!=="mouse")ch=null}if(e.pointerType==="mouse")ch=p;rq()}});
+ if(drag){const dx=p.x-drag.x;if(Math.abs(dx)>4||Math.abs(p.y-drag.y)>4)drag.moved=true;if(drag.moved){V.R=drag.R-dx/V.bw;clampV();if(Math.abs(p.y-drag.y)>14)drag.vy=true;if(drag.vy){const dp=(p.y-drag.y)/G.ph*(drag.mx-drag.mn);Vy.auto=false;Vy.mx=drag.mx+dp;Vy.mn=drag.mn+dp}if(e.pointerType!=="mouse")ch=null}if(e.pointerType==="mouse")ch=p;rq()}});
 function grab(p){
  if(sel>=0&&draws[sel]){const d=draws[sel];for(const w of["a","b"]){if(!d[w])continue;const q=px(d[w]),qx=d.type==="hl"?20:q.x;if(Math.hypot(p.x-qx,p.y-q.y)<14)return{mode:"h",w,moved:false}}}
  const k=hit(p);if(k<0)return null;sel=k;ui();const d=draws[k];
@@ -220,11 +223,11 @@ function up(e){const p=pos(e);ptrs.delete(e.pointerId);pinch=0;
  if(drag&&drag.mode&&drag.moved)saveDraws();
  if(drag&&!drag.mode&&!drag.moved&&e.type==="pointerup"){const k=hit(p);sel=k;if(k<0&&e.pointerType!=="mouse")ch=p;ui()}
  drag=null;rq()}
-cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+cv.addEventListener("pointerup",up);cv.addEventListener("dblclick",e=>{if(pos(e).x>=G.pw){Vy.auto=true;rq()}});cv.addEventListener("pointercancel",up);
 cv.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse"){ch=null;rq()}});
-cv.addEventListener("wheel",e=>{e.preventDefault();const p=pos(e),ia=iOfX(p.x);V.bw*=e.deltaY<0?1.12:1/1.12;V.bw=Math.min(40,Math.max(2,V.bw));V.R=ia+(G.pw-p.x)/V.bw;clampV();rq()},{passive:false});
+cv.addEventListener("wheel",e=>{e.preventDefault();const p=pos(e);if(p.x>=G.pw){const f=e.deltaY<0?.88:1.14,mid=(G.mx+G.mn)/2,half=(G.mx-G.mn)/2*f;Vy.mx=mid+half;Vy.mn=mid-half;Vy.auto=false;rq();return}const ia=iOfX(p.x);V.bw*=e.deltaY<0?1.12:1/1.12;V.bw=Math.min(40,Math.max(2,V.bw));V.R=ia+(G.pw-p.x)/V.bw;clampV();rq()},{passive:false});
 /* ---------- interfeys ---------- */
-const HINT={ry:"Nur: boshlang'ich nuqtadan yo'nalish bo'yicha sudrang.",vl:"Vertikal chiziq: grafikda bir marta bosing.",ms:"O'lchov: ikki nuqta orasidagi narx, foiz va shamlar sonini ko'rsatadi.",cur:"Grafikni suring/kattalashtiring. Chizmani bosib tanlang.",tl:"Trend chizig'i: grafikda bosib, ikkinchi nuqtagacha sudrang.",hl:"Gorizontal daraja: grafikda bir marta bosing.",rc:"Zona: burchakdan burchakka sudrang.",fb:"Fibonacci: yuqori nuqtadan pastgacha (yoki aksincha) sudrang."};
+const HINT={ry:"Nur: boshlang'ich nuqtadan yo'nalish bo'yicha sudrang.",vl:"Vertikal chiziq: grafikda bir marta bosing.",ms:"O'lchov: ikki nuqta orasidagi narx, foiz va shamlar sonini ko'rsatadi.",cur:"Grafikni suring. Narx o'qini (o'ngdagi raqamlar) yuqoriga-pastga sudrab kattalashtiring; ikki marta bossangiz yoki ↕ Avto bossangiz avtomatik bo'ladi.",tl:"Trend chizig'i: grafikda bosib, ikkinchi nuqtagacha sudrang.",hl:"Gorizontal daraja: grafikda bir marta bosing.",rc:"Zona: burchakdan burchakka sudrang.",fb:"Fibonacci: yuqori nuqtadan pastgacha (yoki aksincha) sudrang."};
 const TOOLS=[["cur","✋ Surish"],["tl","╱ Trend"],["ry","↗ Nur"],["hl","─ Daraja"],["vl","│ Vertikal"],["rc","▭ Zona"],["fb","Fib"],["ms","📏 O'lchov"]];
 function snap(o){if(!mag)return o;const i=Math.round(iOfT(o.t)),c=candles[i];if(!c)return o;const p=[c.o,c.h,c.l,c.c].reduce((a,b)=>Math.abs(b-o.p)<Math.abs(a-o.p)?b:a);return{t:tOfI(i),p}}
 function emaArr(a,n){const k=2/(n+1),r=[];let e=a[0];a.forEach((v,i)=>{e=i?v*k+e*(1-k):v;r.push(e)});return r}
@@ -233,6 +236,7 @@ function rsiArr(a,n=14){const r=Array(a.length).fill(null);if(a.length<=n)return
 const CT=["candle","line","area"],CN={candle:"🕯 Shamlar",line:"📈 Chiziq",area:"▤ Maydon"};
 function mkInds(){const r=$("inds");r.innerHTML="";const b0=document.createElement("button");b0.textContent=CN[ctype];b0.onclick=()=>{ctype=CT[(CT.indexOf(ctype)+1)%3];mkInds();rq()};r.appendChild(b0);
  [["sma","SMA20"],["ema","EMA50"],["bb","Bollinger"],["vol","Hajm"],["rsi","RSI"]].forEach(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.className=ind[k]?"on":"";b.onclick=()=>{ind[k]=ind[k]?0:1;mkInds();ui();rq()};r.appendChild(b)});
+ const ab=document.createElement("button");ab.id="autoB";ab.textContent="↕ Avto";ab.className=Vy.auto?"on":"";ab.onclick=()=>{Vy.auto=true;rq()};r.appendChild(ab);
  const m=document.createElement("button");m.textContent="🧲 Magnit";m.className=mag?"on":"";m.onclick=()=>{mag=!mag;mkInds()};r.appendChild(m)}
 function ui(){cv.style.height=(ind.rsi?500:380)+"px";[...$("tools").querySelectorAll("[data-t]")].forEach(b=>b.classList.toggle("on",b.dataset.t===tool));$("hint").textContent=HINT[tool];cv.style.cursor=tool==="cur"?"grab":"crosshair"}
 TOOLS.forEach(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.dataset.t=k;b.onclick=()=>{tool=k;draft=null;ui()};$("tools").appendChild(b)});
@@ -241,10 +245,10 @@ TOOLS.forEach(([k,n])=>{const b=document.createElement("button");b.textContent=n
 for(const k in SYMS){const c=document.createElement("div");c.className="chip"+(k===cur?" on":"");c.dataset.k=k;c.innerHTML="<b></b><i>—</i><small></small>";c.querySelector("b").textContent=k;
  c.onclick=()=>{cur=k;document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===c));load();if(mode==="tv")tv()};$("wl").appendChild(c)}
 TFS.forEach(k=>{const b=document.createElement("button");b.textContent=k;b.className=k===tf?"on":"";b.onclick=()=>{tf=k;[...$("tf").children].forEach(x=>x.classList.toggle("on",x===b));load()};$("tf").appendChild(b)});
-[["own","BekChart (asboblar bilan)"],["tv","TradingView"]].forEach(([m,n])=>{const b=document.createElement("button");b.textContent=n;b.dataset.m=m;b.className=m===mode?"on":"";b.onclick=()=>setMode(m);$("mode").appendChild(b)});
+[["tv","TradingView (to'liq asboblar)"],["own","BekChart (AI darajalari bilan)"]].forEach(([m,n])=>{const b=document.createElement("button");b.textContent=n;b.dataset.m=m;b.className=m===mode?"on":"";b.onclick=()=>setMode(m);$("mode").appendChild(b)});
 function setMode(m){mode=m;[...$("mode").children].forEach(x=>x.classList.toggle("on",x.dataset.m===m));$("own").style.display=m==="own"?"block":"none";$("tvbox").style.display=m==="tv"?"block":"none";if(m==="tv")tv();else rq()}
 function tv(){const box=$("tvbox");box.innerHTML='<div id="tvc" style="height:100%"></div>';
- const mk=()=>new TradingView.widget({container_id:"tvc",autosize:true,symbol:SYMS[cur][1],interval:"1",timezone:"Asia/Tashkent",theme:"dark",style:"1",locale:"en",toolbar_bg:"#161b22",enable_publishing:false,hide_side_toolbar:false,allow_symbol_change:true,withdateranges:true,save_image:true});
+ const mk=()=>new TradingView.widget({container_id:"tvc",autosize:true,symbol:SYMS[cur][1],interval:"1",timezone:"Asia/Tashkent",theme:"dark",style:"1",locale:"en",toolbar_bg:"#161b22",enable_publishing:false,hide_side_toolbar:false,allow_symbol_change:true,withdateranges:true,save_image:true,details:false,hotlist:false,calendar:false});
  if(window.TradingView)mk();else{const s=document.createElement("script");s.src="https://s3.tradingview.com/tv.js";s.onload=mk;s.onerror=()=>{box.textContent="TradingView yuklanmadi (internet yoki to'siq)"};document.head.appendChild(s)}}
 /* soat va sham tugashigacha vaqt */
 setInterval(()=>{const d=new Date(),o=-d.getTimezoneOffset()/60;let s=d.toLocaleTimeString("en-GB")+" UTC"+(o>=0?"+":"")+o;
@@ -264,5 +268,5 @@ $("ai").onclick=async function(){
    messages:[{role:"user",content:"Quyidagi jonli bozor ma'lumotini tahlil qil: 1) Trend 2) SMA va RSI talqini 3) Support/Resistance (foydalanuvchi belgilagan darajalarni ham hisobga ol) 4) Ehtimoliy stsenariy va risk. Oxirida: bu moliyaviy maslahat emas.\n"+JSON.stringify(data)}]})});
   const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);out.textContent=j.content.map(c=>c.text||"").join("")}catch(e){out.textContent="Xato: "+e.message}
  btn.disabled=false};
-addEventListener("resize",rq);mkInds();ui();load();tickers();
+addEventListener("resize",rq);mkInds();ui();load();tickers();setMode(mode);
 </script></body></html>
