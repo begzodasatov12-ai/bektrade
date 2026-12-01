@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -198,18 +197,28 @@ const pd=()=>{const a=[...ptrs.values()];return a.length<2?0:Math.hypot(a[0].x-a
 cv.addEventListener("pointerdown",e=>{if(!candles.length)return;cv.setPointerCapture(e.pointerId);const p=pos(e);ptrs.set(e.pointerId,p);
  if(ptrs.size===2){draft=null;drag=null;pinch=pd();return}
  if(tool!=="cur"&&p.x<G.pw&&p.y<G.ph){const a=snap({t:tOfI(iOfX(p.x)),p:pOfY(p.y)});draft={type:tool,a,b:a,x0:p.x,y0:p.y,px:p}}
- else drag={x:p.x,R:V.R,moved:false};rq()});
-cv.addEventListener("pointermove",e=>{const p=pos(e);if(!ptrs.has(e.pointerId)){if(e.pointerType==="mouse"){ch=p;rq()}return}
+ else drag=grab(p)||{x:p.x,R:V.R,moved:false};rq()});
+cv.addEventListener("pointermove",e=>{const p=pos(e);if(!ptrs.has(e.pointerId)){if(e.pointerType==="mouse"){ch=p;if(tool==="cur"&&candles.length)cv.style.cursor=hit(p)>=0?"move":"grab";rq()}return}
  ptrs.set(e.pointerId,p);
  if(ptrs.size===2){const d=pd();if(pinch&&d){const m=[...ptrs.values()],mx=(m[0].x+m[1].x)/2,ia=iOfX(mx);V.bw*=d/pinch;V.bw=Math.min(40,Math.max(2,V.bw));V.R=ia+(G.pw-mx)/V.bw;clampV()}pinch=d;rq();return}
  if(draft){draft.b=snap({t:tOfI(iOfX(Math.min(p.x,G.pw))),p:pOfY(Math.min(p.y,G.ph))});draft.px=p;ch=p;rq();return}
+ if(drag&&drag.mode){const d=draws[drag.mode==="m"?drag.k:sel];
+  if(d&&(drag.moved||drag.mode==="h"||Math.hypot(p.x-drag.x,p.y-drag.y)>4)){drag.moved=true;
+   if(drag.mode==="h")d[drag.w]=snap({t:tOfI(iOfX(Math.min(p.x,G.pw))),p:pOfY(Math.min(p.y,G.ph))});
+   else{const dt=tOfI(iOfX(p.x))-drag.t0,dp=pOfY(p.y)-drag.p0;d.a={t:drag.a.t+dt,p:drag.a.p+dp};if(drag.b)d.b={t:drag.b.t+dt,p:drag.b.p+dp}}}
+  ch=p;rq();return}
  if(drag){const dx=p.x-drag.x;if(Math.abs(dx)>4)drag.moved=true;if(drag.moved){V.R=drag.R-dx/V.bw;clampV();if(e.pointerType!=="mouse")ch=null}if(e.pointerType==="mouse")ch=p;rq()}});
+function grab(p){
+ if(sel>=0&&draws[sel]){const d=draws[sel];for(const w of["a","b"]){if(!d[w])continue;const q=px(d[w]),qx=d.type==="hl"?20:q.x;if(Math.hypot(p.x-qx,p.y-q.y)<14)return{mode:"h",w,moved:false}}}
+ const k=hit(p);if(k<0)return null;sel=k;ui();const d=draws[k];
+ return{mode:"m",k,moved:false,x:p.x,y:p.y,t0:tOfI(iOfX(p.x)),p0:pOfY(p.y),a:{...d.a},b:d.b?{...d.b}:null}}
 function up(e){const p=pos(e);ptrs.delete(e.pointerId);pinch=0;
  if(draft){const far=Math.hypot(p.x-draft.x0,p.y-draft.y0)>8;
   if(draft.type==="hl"||draft.type==="vl"){draws.push({type:draft.type,a:draft.a});sel=draws.length-1;tool="cur";saveDraws();ui()}
   else if(far){draws.push({type:draft.type,a:draft.a,b:draft.b});sel=draws.length-1;tool="cur";saveDraws();ui()}
   draft=null;drag=null;rq();return}
- if(drag&&!drag.moved&&e.type==="pointerup"){const k=hit(p);sel=k;if(k<0&&e.pointerType!=="mouse")ch=p;ui()}
+ if(drag&&drag.mode&&drag.moved)saveDraws();
+ if(drag&&!drag.mode&&!drag.moved&&e.type==="pointerup"){const k=hit(p);sel=k;if(k<0&&e.pointerType!=="mouse")ch=p;ui()}
  drag=null;rq()}
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
 cv.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse"){ch=null;rq()}});
