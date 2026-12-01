@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0d1117">
+<title>BekTradeV1</title>
+<style>
+:root{--bg:#0d1117;--sf:#161b22;--tx:#e6edf3;--mu:#8b949e;--bd:#262d36;--up:#26a69a;--dn:#ef5350;--ac:#f0b429;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.app{max-width:600px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 12px 28px}
+header{display:flex;justify-content:space-between;align-items:center;padding:6px 0 10px}
+h1{font-size:19px;margin:0}h1 span{color:var(--ac)}
+#st{font-size:11px;color:var(--mu)}#st.ok{color:var(--up)}#st.ok:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:5px}
+.wl{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.chip{flex:0 0 auto;min-width:108px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;cursor:pointer}
+.chip.on{border-color:var(--ac)}.chip b{display:block;font-size:12px}.chip i{font-style:normal;font-size:12px}.chip small{margin-left:4px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:10px;margin-top:10px}
+.top{display:flex;justify-content:space-between;align-items:baseline}.price{font-size:28px;font-weight:700}
+.tf{display:flex;gap:6px;margin:8px 0}
+button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on{background:var(--ac);color:#111;border-color:var(--ac)}
+canvas{width:100%;height:300px;display:block}
+.ind{display:flex;gap:14px;font-size:12px;color:var(--mu);margin-top:6px;flex-wrap:wrap}
+.ai{width:100%;background:var(--ac);color:#111;border:0;padding:12px;font-weight:700;font-size:15px}
+.ai:disabled{opacity:.6}
+#out{white-space:pre-wrap;line-height:1.55;margin-top:10px}
+.note{font-size:11px;color:var(--mu);margin-top:8px}
+input{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit;margin-top:6px}
+details summary{cursor:pointer;color:var(--mu);font-size:12px}
+</style></head><body><div class="app">
+<header><h1>Bek<span>Trade</span>V1</h1><span id="st">ulanmoqda...</span></header>
+<div class="wl" id="wl"></div>
+<div class="card">
+ <div class="top"><div><b id="sym"></b><div class="price" id="px">—</div></div><div id="chg" style="font-weight:600"></div></div>
+ <div class="tf" id="tf"></div>
+ <canvas id="cv"></canvas>
+ <div class="ind"><span id="i1"></span><span id="i2"></span><span id="i3"></span></div>
+</div>
+<div class="card">
+ <button class="ai" id="ai">🤖 AI tahlilchi: tahlil qilish</button>
+ <div id="out"></div>
+ <details><summary>AI sozlamasi (Anthropic API kalit)</summary>
+  <input id="key" type="password" placeholder="sk-ant-..." autocomplete="off">
+  <div class="note">Kalit faqat shu qurilmada (localStorage) saqlanadi. Kalitni console.anthropic.com dan oling.</div>
+ </details>
+ <div class="note">Narxlar Binance'dan jonli keladi. AI javobi moliyaviy maslahat emas.</div>
+</div></div>
+<script>
+// XAU/USD uchun PAXG/USDT (oltin bilan ta'minlangan token) ishlatiladi
+const SYMS={"XAU (PAXG)":"PAXGUSDT","BTC":"BTCUSDT","ETH":"ETHUSDT","SOL":"SOLUSDT","BNB":"BNBUSDT"};
+const TFS=["1m","5m","15m","1h"];
+let cur="XAU (PAXG)",tf="1m",ws=null,candles=[],open24={},last={},gen=0;
+const $=id=>document.getElementById(id);
+const fmt=x=>x==null?"—":x.toFixed(x<10?4:2);
+const sma=(a,n)=>{const s=a.slice(-n);return s.reduce((x,y)=>x+y,0)/s.length};
+function rsi(a,n=14){if(a.length<n+1)return NaN;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}return l===0?100:100-100/(1+g/l)}
+function setSt(t,ok){const s=$("st");s.textContent=t;s.className=ok?"ok":""}
+async function load(){
+ const my=++gen;if(ws){ws.onclose=null;ws.close()}
+ setSt("ulanmoqda...",false);candles=[];
+ const s=SYMS[cur];
+ try{
+  const r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${s}&interval=${tf}&limit=120`);
+  const k=await r.json();if(my!==gen)return;
+  candles=k.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}));
+ }catch(e){setSt("Narx yuklanmadi. Internetni tekshiring",false);return}
+ render();connect(my,s);
+}
+function connect(my,s){
+ ws=new WebSocket(`wss://stream.binance.com:9443/stream?streams=${s.toLowerCase()}@kline_${tf}`);
+ ws.onopen=()=>setSt("JONLI · Binance",true);
+ ws.onmessage=e=>{const k=JSON.parse(e.data).data.k,c={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c},L=candles[candles.length-1];
+  if(L&&L.t===c.t)candles[candles.length-1]=c;else{candles.push(c);if(candles.length>200)candles.shift()}render()};
+ ws.onclose=()=>{if(my!==gen)return;setSt("qayta ulanmoqda...",false);setTimeout(()=>{if(my===gen)connect(my,s)},2000)};
+}
+// chip narxlari uchun umumiy oqim
+function tickers(){
+ const st=Object.values(SYMS).map(s=>s.toLowerCase()+"@miniTicker").join("/");
+ const w=new WebSocket("wss://stream.binance.com:9443/stream?streams="+st);
+ w.onmessage=e=>{const d=JSON.parse(e.data).data,c=+d.c,o=+d.o;last[d.s]=c;open24[d.s]=o;
+  document.querySelectorAll(".chip").forEach(ch=>{const s=SYMS[ch.dataset.k];if(s!==d.s)return;
+   ch.querySelector("i").textContent=fmt(c);const p=(c/o-1)*100,m=ch.querySelector("small");m.textContent=(p>=0?"+":"")+p.toFixed(2)+"%";m.className=p>=0?"up":"dn"});
+  if(SYMS[cur]===d.s){const p=(c/o-1)*100,e=$("chg");e.textContent=(p>=0?"+":"")+p.toFixed(2)+"% (24s)";e.className=p>=0?"up":"dn"}};
+ w.onclose=()=>setTimeout(tickers,2000);
+}
+function render(){
+ if(!candles.length)return;
+ const cl=candles.map(x=>x.c),p=cl[cl.length-1];
+ $("sym").textContent=cur;$("px").textContent=fmt(p);
+ $("i1").textContent="SMA20: "+fmt(sma(cl,20));$("i2").textContent="RSI14: "+rsi(cl).toFixed(1);
+ $("i3").textContent="Yuqori/Past: "+fmt(Math.max(...candles.map(x=>x.h)))+" / "+fmt(Math.min(...candles.map(x=>x.l)));
+ draw();
+}
+function draw(){
+ const cv=$("cv"),dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ if(cv.width!==Math.round(W*dpr)){cv.width=W*dpr;cv.height=H*dpr}
+ const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+ const all=candles.map(x=>x.c),a=candles.slice(-70);if(!a.length)return;
+ const hi=Math.max(...a.map(x=>x.h)),lo=Math.min(...a.map(x=>x.l)),pad=(hi-lo)*.08||1,mx=hi+pad,mn=lo-pad,pw=54;
+ const Y=v=>H-(v-mn)/(mx-mn)*H,w=(W-pw)/a.length;
+ g.strokeStyle="#262d36";g.fillStyle="#8b949e";g.font="10px system-ui";g.lineWidth=1;
+ for(let i=0;i<5;i++){const v=mn+(mx-mn)*i/4,y=Y(v);g.beginPath();g.moveTo(0,y);g.lineTo(W-pw,y);g.stroke();g.fillText(fmt(v),W-pw+4,y+3)}
+ a.forEach((x,i)=>{const cx=i*w+w/2,c=x.c>=x.o?"#26a69a":"#ef5350";g.strokeStyle=c;g.fillStyle=c;g.beginPath();g.moveTo(cx,Y(x.h));g.lineTo(cx,Y(x.l));g.stroke();g.fillRect(cx-w*.35,Y(Math.max(x.o,x.c)),w*.7,Math.max(1,Math.abs(Y(x.o)-Y(x.c))))});
+ g.strokeStyle="#f0b429";g.lineWidth=1.5;g.beginPath();let st=false;
+ a.forEach((x,i)=>{const idx=all.length-a.length+i;if(idx<19)return;const y=Y(sma(all.slice(0,idx+1),20)),cx=i*w+w/2;st?g.lineTo(cx,y):g.moveTo(cx,y);st=true});g.stroke();
+ const L=a[a.length-1].c,y=Y(L);g.setLineDash([4,3]);g.strokeStyle="#8b949e";g.lineWidth=1;g.beginPath();g.moveTo(0,y);g.lineTo(W-pw,y);g.stroke();g.setLineDash([]);
+ g.fillStyle="#f0b429";g.fillRect(W-pw,y-8,pw,16);g.fillStyle="#111";g.fillText(fmt(L),W-pw+3,y+3);
+}
+for(const k in SYMS){const c=document.createElement("div");c.className="chip"+(k===cur?" on":"");c.dataset.k=k;c.innerHTML="<b></b><i>—</i><small></small>";c.querySelector("b").textContent=k;
+ c.onclick=()=>{cur=k;document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===c));load()};$("wl").appendChild(c)}
+TFS.forEach(k=>{const b=document.createElement("button");b.textContent=k;b.className=k===tf?"on":"";b.onclick=()=>{tf=k;[...$("tf").children].forEach(x=>x.classList.toggle("on",x===b));load()};$("tf").appendChild(b)});
+$("key").value=localStorage.getItem("bt_key")||"";
+$("key").onchange=e=>localStorage.setItem("bt_key",e.target.value.trim());
+$("ai").onclick=async function(){
+ const out=$("out"),btn=this,key=$("key").value.trim();
+ if(candles.length<30){out.textContent="Ma'lumot hali yuklanmadi.";return}
+ const cl=candles.map(x=>x.c),data={aktiv:cur,taymfreym:tf,oxirgi:cl[cl.length-1],SMA20:+sma(cl,20).toFixed(4),RSI14:+rsi(cl).toFixed(1),
+  yuqori:Math.max(...candles.slice(-50).map(x=>x.h)),past:Math.min(...candles.slice(-50).map(x=>x.l)),songgi30Yopilish:cl.slice(-30).map(x=>+x.toFixed(4))};
+ if(!key){const t=data.oxirgi>data.SMA20?"o'sish (narx SMA20 dan yuqori)":"pasayish (narx SMA20 dan past)",q=data.RSI14>70?"haddan ortiq sotib olingan":data.RSI14<30?"haddan ortiq sotilgan":"neytral zona";
+  out.textContent=`Trend: ${t}\nRSI ${data.RSI14}: ${q}\nSupport: ${fmt(data.past)} · Resistance: ${fmt(data.yuqori)}\n\n(Oddiy qoidali tahlil. To'liq AI uchun yuqoridagi sozlamaga API kalit kiriting.)`;return}
+ btn.disabled=true;out.textContent="Tahlil qilinmoqda...";
+ try{
+  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+   body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:700,system:"Sen BekTradeV1 ilovasidagi texnik tahlilchisan. O'zbek tilida (lotin) qisqa va aniq yoz.",
+    messages:[{role:"user",content:"Quyidagi jonli bozor ma'lumotini tahlil qil: 1) Trend 2) SMA va RSI talqini 3) Support/Resistance 4) Ehtimoliy stsenariy va risk (stop-loss g'oyasi). Oxirida: bu moliyaviy maslahat emas.\n"+JSON.stringify(data)}]})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
+  out.textContent=j.content.map(c=>c.text||"").join("");
+ }catch(e){out.textContent="Xato: "+e.message}
+ btn.disabled=false};
+addEventListener("resize",draw);load();tickers();
+</script></body></html>
